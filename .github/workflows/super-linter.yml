@@ -24,18 +24,23 @@ jobs:
         env:
           VALIDATE_ALL_CODEBASE: "false"
           VALIDATE_JSCPD: "false"
+          # Bundled Biome scans the whole tree; run it on changed files below.
+          VALIDATE_BIOME_FORMAT: "false"
+          VALIDATE_BIOME_LINT: "false"
+          # The pinned yamllint below checks the whole tree with repository rules.
+          VALIDATE_YAML: "false"
           MULTI_STATUS: "false"
           ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: "false"
 
-  duplicates:
-    name: Check for new duplicate code
+  changes:
+    name: Check changed files with Biome and block new duplicates
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Compare duplication against the event base
+      - name: Run Biome and JSCPD against the event base
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -45,6 +50,8 @@ jobs:
           fi
           npx --yes jscpd@5.5.0 . --baseline-from-ref "$BASE_SHA" \
             --fail-on-new-clones=0 --new-only --fail-on-empty --reporters ai
+          npx --yes @biomejs/biome@2.5.14 ci --vcs-enabled=true --vcs-client-kind=git \
+            --changed --since="$BASE_SHA" --no-errors-on-unmatched --error-on-warnings .
 
   checks:
     name: Check YAML and maintenance scripts
