@@ -22,6 +22,7 @@ from pathlib import Path
 
 import yaml
 
+from _generated_files import read_regular, replace_if_changed
 from _readme_tables import html_table
 
 URL = "https://github.com/basnijholt/home-assistant-config/blob/{commit_hash}/{fname}"
@@ -318,8 +319,9 @@ for fname in automation_files:
 addons = get_addon_lines()
 
 # Modify README.md
-with open("README.md") as f:
-    lines = f.readlines()
+readme = Path("README.md")
+previous, original = read_regular(readme)
+lines = previous.splitlines(keepends=True)
 
 lines = modify_version(lines)
 lines = modify_lines(text, lines, "automations")
@@ -328,5 +330,4 @@ if addons is not None:
     # Only works when running from the 'SSH & Web Terminal' Add-on
     lines = modify_lines(addons, lines, "addons")
 
-with open("README.md", "w") as f:
-    f.write("".join(lines))
+replace_if_changed(readme, "".join(lines), previous, original)
