@@ -10,10 +10,11 @@
 
 # Use manually on http://patorjk.com/software/taag/#p=display&f=Standard&t=input_boolean
 
+"""Refresh the generated ASCII art headers in configuration YAML files."""
+
 from pathlib import Path
 
 import pyfiglet
-
 from _generated_files import (
     HEADER_END,
     HEADER_START,
@@ -22,9 +23,7 @@ from _generated_files import (
     split_header,
 )
 
-folders = ["automations", "includes", ""]
-for folder in folders:
-    folder = Path(".") / folder
+for folder in (Path("automations"), Path("includes"), Path(".")):
     if folder.is_symlink():
         continue
     for fname in folder.glob("*.yaml"):
@@ -37,5 +36,9 @@ for folder in folders:
             raise ValueError(f"{fname}: {exc}") from exc
         art = pyfiglet.figlet_format(fname.stem, width=200)
         lines = [("# " + line).rstrip(" ") for line in art.split("\n")]
-        header = "\n".join([HEADER_START, *lines, HEADER_END, ""])
-        replace_if_changed(fname, prefix + header + body, previous, original)
+        replace_if_changed(
+            fname,
+            prefix + "\n".join([HEADER_START, *lines, HEADER_END, ""]) + body,
+            previous,
+            original,
+        )

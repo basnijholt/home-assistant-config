@@ -21,7 +21,6 @@ from contextlib import suppress
 from pathlib import Path
 
 import yaml
-
 from _generated_files import read_regular, replace_if_changed
 from _readme_tables import html_table
 

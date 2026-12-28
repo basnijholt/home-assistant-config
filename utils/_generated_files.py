@@ -10,6 +10,7 @@ HEADER_END = "#- from github.com/basnijholt/home-assistant-config"
 
 
 def split_header(text):
+    """Split YAML text into its document marker, generated header, and body."""
     lines = text.splitlines(keepends=True)
     first = int(bool(lines) and lines[0].rstrip("\r\n") == "---")
     prefix = lines[0] if first else ""
@@ -28,6 +29,7 @@ def split_header(text):
 
 
 def read_regular(path):
+    """Read a regular file and its stat metadata without following symlinks."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as f:
         original = os.fstat(f.fileno())
@@ -37,6 +39,7 @@ def read_regular(path):
 
 
 def replace_if_changed(path, content, previous, original):
+    """Atomically replace changed content while preserving existing metadata."""
     if content == previous:
         return
 
@@ -67,5 +70,7 @@ def replace_if_changed(path, content, previous, original):
 
 
 def _identity(info):
-    if info is not None:
-        return info.st_dev, info.st_ino, info.st_ctime_ns
+    """Return the file identity and change time, or None for a missing file."""
+    if info is None:
+        return None
+    return info.st_dev, info.st_ino, info.st_ctime_ns

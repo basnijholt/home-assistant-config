@@ -13,20 +13,25 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 class ChoresTest(unittest.TestCase):
+    """Exercise the maintenance scripts in an isolated configuration directory."""
+
     def setUp(self):
-        config = tempfile.TemporaryDirectory()
-        self.addCleanup(config.cleanup)
-        self.config = Path(config.name)
+        config = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, config)
+        self.config = Path(config)
 
     def run_script(self, *args, **kwargs):
+        """Run a script in the temporary directory and capture its result."""
         return subprocess.run(
-            args, cwd=self.config, capture_output=True, timeout=5, **kwargs
+            args, cwd=self.config, capture_output=True, timeout=5, check=False, **kwargs
         )
 
     def ascii_art(self):
+        """Refresh the ASCII art headers in the test configuration."""
         return self.run_script(sys.executable, "-B", REPO / "utils/ascii_art.py")
 
     def export(self):
+        """Export the test dashboard from JSON to YAML."""
         return self.run_script(
             sys.executable,
             "-B",
@@ -36,6 +41,7 @@ class ChoresTest(unittest.TestCase):
         )
 
     def test_shared_lock_prevents_any_chores_or_export_writes(self):
+        """Verify that neither writer can proceed while the lock is held."""
         bash, flock = shutil.which("bash"), shutil.which("flock")
         if not bash or not flock:
             self.skipTest("This test requires bash and flock")
@@ -80,6 +86,7 @@ class ChoresTest(unittest.TestCase):
         self.assertEqual(dashboard.read_text(), "---\ntitle: Example\n")
 
     def test_yaml_replacement_preserves_metadata_and_skips_noops(self):
+        """Verify that changed files retain metadata and no-op files stay untouched."""
         dashboard = self.config / "lovelace-ui.yaml"
         body = "---\ntitle: Example\n"
         dashboard.write_text(body)
@@ -122,6 +129,7 @@ class ChoresTest(unittest.TestCase):
         )
 
     def test_unmatched_header_and_symlink_are_not_rewritten(self):
+        """Verify that neither symlinks nor malformed headers are rewritten."""
         target = self.config / "body.txt"
         body = "---\n#-\n# interrupted header\ntitle: Example\n"
         target.write_text(body)

@@ -8,6 +8,8 @@
 #
 # - from github.com/basnijholt/home-assistant-config
 
+"""Export a Lovelace JSON configuration to YAML."""
+
 import argparse
 import fcntl
 import json
@@ -15,7 +17,6 @@ import os
 from pathlib import Path
 
 import yaml
-
 from _generated_files import read_regular, replace_if_changed, split_header
 
 p = argparse.ArgumentParser()
