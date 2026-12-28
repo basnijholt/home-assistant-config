@@ -5,7 +5,6 @@ import stat
 import tempfile
 from pathlib import Path
 
-
 HEADER_START = "#-"
 HEADER_END = "#- from github.com/basnijholt/home-assistant-config"
 
@@ -49,7 +48,10 @@ def replace_if_changed(path, content, previous, original):
             f.flush()
             if original is not None:
                 created = os.fstat(f.fileno())
-                if (created.st_uid, created.st_gid) != (original.st_uid, original.st_gid):
+                if (created.st_uid, created.st_gid) != (
+                    original.st_uid,
+                    original.st_gid,
+                ):
                     os.fchown(f.fileno(), original.st_uid, original.st_gid)
                 os.fchmod(f.fileno(), stat.S_IMODE(original.st_mode))
 

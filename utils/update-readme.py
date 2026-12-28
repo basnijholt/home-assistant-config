@@ -38,9 +38,7 @@ def git_revision_hash():
 @functools.lru_cache()
 def git_latest_edit_hash(fname):
     """Get the git hash to save with data to ensure reproducibility."""
-    git_output = subprocess.check_output(
-        ["git", "rev-list", "-1", "main", str(fname)]
-    )
+    git_output = subprocess.check_output(["git", "rev-list", "-1", "main", str(fname)])
     return git_output.decode("utf-8").replace("\n", "")
 
 
@@ -49,7 +47,7 @@ def line_number(fname, text, regex_check):
     with fname.open() as f:
         for i, line in enumerate(f):
             if text in line:
-                if regex_check and re.search(fr"\b{text}", line) is None:
+                if regex_check and re.search(rf"\b{text}", line) is None:
                     break
                 return i + 1
     raise ValueError(f"Text ({text}) doesn't exist in file {fname}.")
@@ -260,6 +258,7 @@ def get_addons():
     raw = output.decode("utf-8")
     addons = json.loads(raw)["data"]
     from pprint import pprint
+
     installed_addons = addons["addons"]
     return installed_addons
 

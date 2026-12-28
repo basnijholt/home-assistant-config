@@ -22,7 +22,6 @@ from _generated_files import (
     split_header,
 )
 
-
 folders = ["automations", "includes", ""]
 for folder in folders:
     folder = Path(".") / folder
