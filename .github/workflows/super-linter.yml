@@ -27,7 +27,7 @@ jobs:
           # Bundled Biome scans the whole tree; run it on changed files below.
           VALIDATE_BIOME_FORMAT: "false"
           VALIDATE_BIOME_LINT: "false"
-          # The pinned yamllint below checks the whole tree with repository rules.
+          # The pinned yamllint in yamllint.yml checks the whole tree with repository rules.
           VALIDATE_YAML: "false"
           MULTI_STATUS: "false"
           ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: "false"
@@ -52,22 +52,3 @@ jobs:
             --fail-on-new-clones=0 --new-only --fail-on-empty --reporters ai
           npx --yes @biomejs/biome@2.5.14 ci --vcs-enabled=true --vcs-client-kind=git \
             --changed --since="$BASE_SHA" --no-errors-on-unmatched --error-on-warnings .
-
-  checks:
-    name: Check YAML and maintenance scripts
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-      - name: Install lint and test tooling
-        run: >-
-          python -m pip install yamllint==1.38.0 PyYAML==6.0.5
-          pyfiglet==1.0.4 Jinja2==3.1.6
-      - name: Lint all YAML
-        run: yamllint -c .github/yamllint-config.yml .
-      - name: Run isolated maintenance tests
-        run: python -B -m unittest discover -s tests -v
