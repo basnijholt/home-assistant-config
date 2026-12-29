@@ -1,24 +1,54 @@
 ---
-# from https://github.com/github/super-linter
 name: Lint Code Base
 
-on:
+"on":
   push:
+    branches: [main]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   build:
     name: Lint Code Base
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Lint Code Base
-        uses: github/super-linter/slim@v7
+        uses: super-linter/super-linter/slim@2da136927bd4a73596db63044b504547c62cb854 # v9.0.0
         env:
-          VALIDATE_ALL_CODEBASE: false
-          DEFAULT_BRANCH: main
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VALIDATE_ALL_CODEBASE: "false"
+          VALIDATE_JSCPD: "false"
+          # Bundled Biome scans the whole tree; run it on changed files below.
+          VALIDATE_BIOME_FORMAT: "false"
+          VALIDATE_BIOME_LINT: "false"
+          # The pinned yamllint in yamllint.yml checks the whole tree with repository rules.
+          VALIDATE_YAML: "false"
+          MULTI_STATUS: "false"
+          ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: "false"
+
+  changes:
+    name: Check changed files with Biome and block new duplicates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run Biome and JSCPD against the event base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git rev-parse --verify --quiet --end-of-options "${BASE_SHA}^{commit}" > /dev/null; then
+            echo "::error::The event's baseline commit is unavailable."
+            exit 1
+          fi
+          npx --yes jscpd@5.5.0 . --baseline-from-ref "$BASE_SHA" \
+            --fail-on-new-clones=0 --new-only --fail-on-empty --reporters ai
+          npx --yes @biomejs/biome@2.5.14 ci --vcs-enabled=true --vcs-client-kind=git \
+            --changed --since="$BASE_SHA" --no-errors-on-unmatched --error-on-warnings .

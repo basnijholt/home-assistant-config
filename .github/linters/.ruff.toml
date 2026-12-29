@@ -1,0 +1,2 @@
+# Match Black so both formatters can check the same files.
+line-length = 88

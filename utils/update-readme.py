@@ -8,9 +8,9 @@
 #
 # - from github.com/basnijholt/home-assistant-config
 
-# Run this script from the main repo root!
-# It updates the table of devices and the list of automations.
-# This code relies on the way I have structeded my files and named my automations.
+# The command-line entry point keeps its existing hyphenated filename.
+# pylint: disable=invalid-name
+"""Update the generated README sections from the repository root."""
 
 import functools
 import json
@@ -21,55 +21,51 @@ from contextlib import suppress
 from pathlib import Path
 
 import yaml
-
+from _generated_files import read_regular, replace_if_changed
 from _readme_tables import html_table
+
+# pylint: enable=invalid-name
 
 URL = "https://github.com/basnijholt/home-assistant-config/blob/{commit_hash}/{fname}"
 
 
-@functools.lru_cache()
-def git_revision_hash():
-    """Get the git hash to save with data to ensure reproducibility."""
-    git_output = subprocess.check_output(["git", "rev-parse", "HEAD"])
-    return git_output.decode("utf-8").replace("\n", "")
-
-
-@functools.lru_cache()
+@functools.lru_cache
 def git_latest_edit_hash(fname):
-    """Get the git hash to save with data to ensure reproducibility."""
-    git_output = subprocess.check_output(
-        ["git", "rev-list", "-1", "main", str(fname)]
-    )
+    """Get the latest commit that changed the file on main."""
+    git_output = subprocess.check_output(["git", "rev-list", "-1", "main", str(fname)])
     return git_output.decode("utf-8").replace("\n", "")
 
 
 def line_number(fname, text, regex_check):
+    """Find the first matching line, optionally checking the word boundary."""
     assert isinstance(text, str)
-    with fname.open() as f:
-        for i, line in enumerate(f):
+    with fname.open(encoding="utf-8") as source:
+        for number, line in enumerate(source, start=1):
             if text in line:
-                if regex_check and re.search(fr"\b{text}", line) is None:
+                if regex_check and re.search(rf"\b{text}", line) is None:
                     break
-                return i + 1
+                return number
     raise ValueError(f"Text ({text}) doesn't exist in file {fname}.")
 
 
 def line_number_icase(fname, text):
-    """Case-insensitive line number search."""
+    """Find the first matching line without regard to case."""
     assert isinstance(text, str)
     text_lower = text.lower()
-    with fname.open() as f:
-        for i, line in enumerate(f):
+    with fname.open(encoding="utf-8") as source:
+        for number, line in enumerate(source, start=1):
             if text_lower in line.lower():
-                return i + 1
+                return number
     raise ValueError(f"Text ({text}) doesn't exist in file {fname}.")
 
 
 def permalink(fname):
+    """Link to the file at its latest commit on main."""
     return URL.format(commit_hash=git_latest_edit_hash(fname), fname=fname)
 
 
 def permalink_automation(fname, automation):
+    """Link to the line containing the automation alias."""
     from_line = line_number(fname, automation["alias"], False)
     return permalink(fname) + f"#L{from_line}"
 
@@ -78,14 +74,15 @@ SKIP_LIST = {"switch.turn_on", "switch.turn_off"}
 
 
 def entity_name_to_friendly(name):
-    """Convert entity_id name to friendly name pattern (e.g., 'activity_in_living_room' -> 'activity in living room')."""
+    """Convert the entity name to the corresponding space-separated pattern."""
     return name.replace("_", " ")
 
 
-def permalink_entity(x, yaml_fname):
-    if x in SKIP_LIST:
+def permalink_entity(entity_id, yaml_fname):
+    """Link to the entity definition in its YAML file."""
+    if entity_id in SKIP_LIST:
         raise ValueError("Incorrectly identified entity which is actually a service.")
-    domain, name = x.split(".")
+    domain, name = entity_id.split(".")
     fname = Path(yaml_fname or f"includes/{domain}s.yaml")
     friendly_name = entity_name_to_friendly(name)
     # Try: key format, unique_id format, then name format (case-insensitive via file search)
@@ -93,10 +90,11 @@ def permalink_entity(x, yaml_fname):
         with suppress(ValueError):
             from_line = line_number_icase(fname, pattern)
             return permalink(fname) + f"#L{from_line}"
-    raise ValueError(f"Entity {x} not found in {fname}")
+    raise ValueError(f"Entity {entity_id} not found in {fname}")
 
 
 def title_and_summary(automation):
+    """Build the category and summary labels from the automation alias."""
     title, summary = automation["alias"].split(": ")
     emoji = get_emoji(title.strip())
     title = f"{title} {emoji}"
@@ -105,28 +103,31 @@ def title_and_summary(automation):
 
 
 def automations_as_dict(fname):
-    with fname.open() as f:
-        return yaml.safe_load(f)
+    """Load the automation definitions from a YAML file."""
+    with fname.open(encoding="utf-8") as source:
+        return yaml.safe_load(source)
 
 
-def find_inputs(s):
+def find_inputs(text):
+    """Find input helper IDs in the automation text."""
     pattern = "(input_(select|boolean|number|datetime|text)[.][a-z0-9_]+)"
-    return {groups[0] for groups in re.findall(pattern, s)}
+    return {groups[0] for groups in re.findall(pattern, text)}
 
 
-def find_entities(s, domain):
+def find_entities(text, domain):
+    """Find entity IDs in the given domain."""
     pattern = f"({domain}[.][a-z0-9_]+)"
-    return {groups for groups in re.findall(pattern, s)}
+    return set(re.findall(pattern, text))
 
 
 def get_dependencies(automation):
+    """Format links to the definitions referenced by the automation."""
     deps = []
     inputs = find_inputs(str(automation))
     for input_entity in sorted(inputs):
         with suppress(ValueError):
             url = permalink_entity(input_entity, None)
-            s = f"  - [{input_entity}]({url})"
-            deps.append(s)
+            deps.append(f"  - [{input_entity}]({url})")
 
     for domain, yaml_file in [
         ("script", "scripts.yaml"),
@@ -142,8 +143,7 @@ def get_dependencies(automation):
         for entity in sorted(entities):
             with suppress(ValueError):
                 url = permalink_entity(entity, yaml_file)
-                s = f"  - [{entity}]({url})"
-                deps.append(s)
+                deps.append(f"  - [{entity}]({url})")
 
     text = "\n".join(deps)
     if deps:
@@ -152,25 +152,31 @@ def get_dependencies(automation):
 
 
 def toc_entry(automations):
+    """Format a table-of-contents entry for one category."""
     title, _ = title_and_summary(automations[0])
     return f"1. [{title}](#{slugify(title)}) ({len(automations)} automations)"
 
 
 def get_header(fname, automation):
+    """Format the category heading with a link to its file."""
     title, _ = title_and_summary(automation)
     return f"## [{title}]({permalink(fname)})"
 
 
 def get_automation_line(fname, automation):
+    """Format the automation heading with a link to its alias."""
     _, summary = title_and_summary(automation)
     return f"### [{summary}]({permalink_automation(fname, automation)})"
 
 
-def slugify(s):
-    return s.lower().strip().replace(" ", "-").encode("ascii", "ignore").decode("ascii")
+def slugify(text):
+    """Convert heading text to an ASCII anchor."""
+    slug = text.lower().strip().replace(" ", "-")
+    return slug.encode("ascii", "ignore").decode("ascii")
 
 
 def get_description(automation):
+    """Format the optional automation description."""
     if "description" not in automation:
         return ""
     desc = automation["description"]
@@ -178,6 +184,7 @@ def get_description(automation):
 
 
 def remove_text(content, start, end):
+    """Remove the lines between the section markers."""
     do_append = True
     new = []
     for line in content:
@@ -191,6 +198,7 @@ def remove_text(content, start, end):
 
 
 def get_emoji(title):
+    """Return the icon for the automation category."""
     return {
         "Adaptive lighting": "🌄🌇",
         "Alarm clock": "⏰",
@@ -225,17 +233,17 @@ def get_emoji(title):
 
 
 def modify_lines(to_insert, lines, tag):
-    MARKDOWN_COMMENT = "<!-- {} -->"
-    start = MARKDOWN_COMMENT.format(f"start-{tag}")
-    end = MARKDOWN_COMMENT.format(f"end-{tag}")
+    """Replace one generated section while retaining its markers."""
+    start = f"<!-- start-{tag} -->"
+    end = f"<!-- end-{tag} -->"
     new_lines = remove_text(lines, start, end)
-    i = next((i for (i, line) in enumerate(new_lines) if start in line)) + 1
-    return new_lines[:i] + [s + "\n" for s in to_insert] + new_lines[i:]
+    index = next(i for i, line in enumerate(new_lines, start=1) if start in line)
+    return new_lines[:index] + [line + "\n" for line in to_insert] + new_lines[index:]
 
 
 def modify_version(lines):
-    with open(".HA_VERSION") as f:
-        version = f.read()
+    """Refresh the README version badge."""
+    version = Path(".HA_VERSION").read_text(encoding="utf-8")
     msg = f"Running Home Asssistant-{version} -darkblue"
     url_part = urllib.parse.quote(msg)
     ha_url = f"https://github.com/home-assistant/core/releases/tag/{version}"
@@ -249,7 +257,7 @@ def modify_version(lines):
 
 
 def get_addons():
-    """Get the git hash to save with data to ensure reproducibility."""
+    """Get installed add-ons when the supervisor CLI is available."""
     try:
         output = subprocess.check_output(["ha", "addons", "--raw-json"])
     except FileNotFoundError:
@@ -258,12 +266,12 @@ def get_addons():
         return None
     raw = output.decode("utf-8")
     addons = json.loads(raw)["data"]
-    from pprint import pprint
     installed_addons = addons["addons"]
     return installed_addons
 
 
 def get_addon_line(addon):
+    """Format an add-on entry with its author as a sort key."""
     name = addon["name"]
     url = addon["url"]
     try:
@@ -275,6 +283,7 @@ def get_addon_line(addon):
 
 
 def get_addon_lines():
+    """Format and sort the add-on section when the CLI is available."""
     installed_addons = get_addons()
     if installed_addons is None:
         return None
@@ -283,50 +292,54 @@ def get_addon_lines():
     return addons
 
 
-automation_files = sorted(list(Path("automations/").glob("*yaml")))
-text = []
+def automation_lines():
+    """Build the table of contents and automation entries in file order."""
+    automation_files = sorted(Path("automations/").glob("*yaml"))
 
-
-# Create TOC
-toc_title = "Automations - Table of Content"
-text.append(f"# {toc_title}")
-total_automations = 0
-for fname in automation_files:
-    automations = automations_as_dict(fname)
-    if automations is None:
-        continue
-    total_automations += len(automations)
-    text.append(toc_entry(automations))
-text.append("\n")
-text.append(f"⚠️ Total number of automations: **{total_automations}** ⚠️\n")
-back_to_toc = f"[^ toc](#{slugify(toc_title)})"
-
-# List automations
-for fname in automation_files:
-    automations = automations_as_dict(fname)
-    if automations is None:
-        continue
-    text.append(get_header(fname, automations[0]))
-    for automation in automations:
-        text.append(get_automation_line(fname, automation))
-        text.append(get_description(automation))
-        text.append(get_dependencies(automation))
-    text.append(back_to_toc)
+    toc_title = "Automations - Table of Content"
+    text = [f"# {toc_title}"]
+    total_automations = 0
+    for fname in automation_files:
+        automations = automations_as_dict(fname)
+        if automations is None:
+            continue
+        total_automations += len(automations)
+        text.append(toc_entry(automations))
     text.append("\n")
+    text.append(f"⚠️ Total number of automations: **{total_automations}** ⚠️\n")
+    back_to_toc = f"[^ toc](#{slugify(toc_title)})"
 
-# List addons
-addons = get_addon_lines()
+    for fname in automation_files:
+        automations = automations_as_dict(fname)
+        if automations is None:
+            continue
+        text.append(get_header(fname, automations[0]))
+        for automation in automations:
+            text.append(get_automation_line(fname, automation))
+            text.append(get_description(automation))
+            text.append(get_dependencies(automation))
+        text.append(back_to_toc)
+        text.append("\n")
+    return text
 
-# Modify README.md
-with open("README.md") as f:
-    lines = f.readlines()
 
-lines = modify_version(lines)
-lines = modify_lines(text, lines, "automations")
-lines = modify_lines(html_table.split("\n"), lines, "table")
-if addons is not None:
-    # Only works when running from the 'SSH & Web Terminal' Add-on
-    lines = modify_lines(addons, lines, "addons")
+def main():
+    """Regenerate the README, replacing it only when its content changes."""
+    text = automation_lines()
+    addons = get_addon_lines()
+    readme = Path("README.md")
+    previous, original = read_regular(readme)
+    lines = previous.splitlines(keepends=True)
 
-with open("README.md", "w") as f:
-    f.write("".join(lines))
+    lines = modify_version(lines)
+    lines = modify_lines(text, lines, "automations")
+    lines = modify_lines(html_table.split("\n"), lines, "table")
+    if addons is not None:
+        # Only works when running from the 'SSH & Web Terminal' Add-on
+        lines = modify_lines(addons, lines, "addons")
+
+    replace_if_changed(readme, "".join(lines), previous, original)
+
+
+if __name__ == "__main__":
+    main()

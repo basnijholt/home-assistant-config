@@ -1,12 +1,31 @@
 ---
 name: Yaml Lint
-on: [push]
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
 jobs:
-  lintAllTheThings:
+  checks:
+    name: Check YAML and maintenance scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: yaml-lint
-        uses: ibiqlik/action-yamllint@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          config_file: .github/yamllint-config.yml
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install lint and test tooling
+        run: >-
+          python -m pip install yamllint==1.38.0 PyYAML==6.0.5
+          pyfiglet==1.0.4 Jinja2==3.1.6
+      - name: Lint all YAML
+        run: yamllint -c .github/yamllint-config.yml .
+      - name: Run isolated maintenance tests
+        run: python -B -m unittest discover -s tests -v

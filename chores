@@ -8,6 +8,10 @@
 #
 #- from github.com/basnijholt/home-assistant-config
 
+# Lock the config directory, also used by json2yaml.py, before any chores.
+exec 9<. || exit 1
+flock -n 9 || exit $?
+
 python3 utils/commit-updates.py
 pip3 -q install pyfiglet jinja2
 python3 utils/ascii_art.py
